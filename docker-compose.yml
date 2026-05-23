@@ -1,0 +1,46 @@
+services:
+  # The wrapped todo API — all interactions are captured
+  todo-api:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - todo-data:/data
+    environment:
+      - STATEFUL_API_KEY=${STATEFUL_API_KEY:-}
+      - HOSTNAME=todo-api
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import httpx; httpx.get('http://localhost:8000/health')",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # The management API — browse recordings, trigger replays
+  management:
+    build: .
+    command:
+      [
+        "stateful-replay",
+        "--db",
+        "/data/recordings.db",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8900",
+      ]
+    ports:
+      - "8900:8900"
+    volumes:
+      - todo-data:/data
+    depends_on:
+      todo-api:
+        condition: service_healthy
+
+volumes:
+  todo-data:

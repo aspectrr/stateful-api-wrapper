@@ -1,0 +1,992 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Stateful API Wrapper — Recordings</title>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      :root {
+        --bg: #0f1117;
+        --surface: #1a1d27;
+        --surface2: #232630;
+        --border: #2e3140;
+        --text: #e4e6ef;
+        --text-dim: #8b8fa3;
+        --accent: #6c8cff;
+        --accent-dim: #3a4f9f;
+        --green: #4ade80;
+        --red: #f87171;
+        --yellow: #fbbf24;
+        --purple: #c084fc;
+      }
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        min-height: 100vh;
+      }
+      a {
+        color: var(--accent);
+        text-decoration: none;
+      }
+      a:hover {
+        text-decoration: underline;
+      }
+
+      /* Layout */
+      .app {
+        display: flex;
+        height: 100vh;
+      }
+      .sidebar {
+        width: 280px;
+        background: var(--surface);
+        border-right: 1px solid var(--border);
+        display: flex;
+        flex-direction: column;
+        flex-shrink: 0;
+      }
+      .main {
+        flex: 1;
+        overflow-y: auto;
+        padding: 24px 32px;
+      }
+
+      /* Sidebar */
+      .sidebar-header {
+        padding: 16px 20px;
+        border-bottom: 1px solid var(--border);
+      }
+      .sidebar-header h1 {
+        font-size: 15px;
+        font-weight: 700;
+        color: var(--accent);
+        letter-spacing: -0.3px;
+      }
+      .sidebar-header p {
+        font-size: 11px;
+        color: var(--text-dim);
+        margin-top: 2px;
+      }
+      .sidebar-controls {
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--border);
+      }
+      .sidebar-controls input,
+      .sidebar-controls select {
+        width: 100%;
+        padding: 8px 10px;
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        color: var(--text);
+        font-size: 13px;
+        margin-bottom: 6px;
+      }
+      .sidebar-controls input::placeholder {
+        color: var(--text-dim);
+      }
+      .recording-list {
+        flex: 1;
+        overflow-y: auto;
+      }
+      .recording-item {
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--border);
+        cursor: pointer;
+        transition: background 0.15s;
+      }
+      .recording-item:hover {
+        background: var(--surface2);
+      }
+      .recording-item.active {
+        background: var(--accent-dim);
+        border-left: 3px solid var(--accent);
+      }
+      .recording-item .name {
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .recording-item .meta {
+        font-size: 11px;
+        color: var(--text-dim);
+        margin-top: 3px;
+        display: flex;
+        gap: 10px;
+      }
+      .badge {
+        display: inline-block;
+        padding: 1px 6px;
+        border-radius: 4px;
+        font-size: 10px;
+        font-weight: 600;
+      }
+      .badge-error {
+        background: rgba(248, 113, 113, 0.15);
+        color: var(--red);
+      }
+      .badge-ok {
+        background: rgba(74, 222, 128, 0.15);
+        color: var(--green);
+      }
+      .badge-recording {
+        background: rgba(251, 191, 36, 0.15);
+        color: var(--yellow);
+      }
+
+      /* Main content */
+      .page-title {
+        font-size: 22px;
+        font-weight: 700;
+        margin-bottom: 4px;
+      }
+      .page-subtitle {
+        font-size: 13px;
+        color: var(--text-dim);
+        margin-bottom: 24px;
+      }
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        margin-bottom: 16px;
+      }
+      .card-header {
+        padding: 14px 18px;
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .card-header h3 {
+        font-size: 14px;
+        font-weight: 600;
+      }
+      .card-body {
+        padding: 16px 18px;
+      }
+      .card-body.empty {
+        color: var(--text-dim);
+        text-align: center;
+        padding: 32px;
+        font-size: 14px;
+      }
+
+      /* Stats row */
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 12px;
+        margin-bottom: 20px;
+      }
+      .stat {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 16px;
+      }
+      .stat .label {
+        font-size: 11px;
+        color: var(--text-dim);
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+      }
+      .stat .value {
+        font-size: 26px;
+        font-weight: 700;
+        margin-top: 4px;
+      }
+
+      /* Table */
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+      }
+      th {
+        text-align: left;
+        padding: 8px 12px;
+        color: var(--text-dim);
+        font-weight: 600;
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        border-bottom: 1px solid var(--border);
+      }
+      td {
+        padding: 10px 12px;
+        border-bottom: 1px solid var(--border);
+      }
+      tr:hover td {
+        background: var(--surface2);
+      }
+      .method {
+        font-weight: 700;
+        font-size: 11px;
+        padding: 2px 7px;
+        border-radius: 4px;
+      }
+      .method-GET {
+        background: rgba(74, 222, 128, 0.15);
+        color: var(--green);
+      }
+      .method-POST {
+        background: rgba(108, 140, 255, 0.15);
+        color: var(--accent);
+      }
+      .method-PUT {
+        background: rgba(251, 191, 36, 0.15);
+        color: var(--yellow);
+      }
+      .method-DELETE {
+        background: rgba(248, 113, 113, 0.15);
+        color: var(--red);
+      }
+      .status {
+        font-weight: 600;
+      }
+      .status-ok {
+        color: var(--green);
+      }
+      .status-err {
+        color: var(--red);
+      }
+      .status-warn {
+        color: var(--yellow);
+      }
+      .io-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 2px 8px;
+        border-radius: 4px;
+        font-size: 11px;
+        margin-right: 4px;
+      }
+      .io-db {
+        background: rgba(192, 132, 252, 0.15);
+        color: var(--purple);
+      }
+      .io-http {
+        background: rgba(108, 140, 255, 0.15);
+        color: var(--accent);
+      }
+      .io-file {
+        background: rgba(251, 191, 36, 0.15);
+        color: var(--yellow);
+      }
+
+      /* Timeline */
+      .timeline {
+        position: relative;
+        padding-left: 24px;
+      }
+      .timeline::before {
+        content: "";
+        position: absolute;
+        left: 8px;
+        top: 0;
+        bottom: 0;
+        width: 2px;
+        background: var(--border);
+      }
+      .timeline-item {
+        position: relative;
+        margin-bottom: 12px;
+      }
+      .timeline-item::before {
+        content: "";
+        position: absolute;
+        left: -20px;
+        top: 14px;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--accent);
+        border: 2px solid var(--surface);
+      }
+      .timeline-item.error::before {
+        background: var(--red);
+      }
+      .timeline-item .t-header {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 4px;
+      }
+      .timeline-item .t-time {
+        font-size: 11px;
+        color: var(--text-dim);
+      }
+      .timeline-item .t-io {
+        margin-left: 16px;
+        padding: 8px 12px;
+        background: var(--bg);
+        border-radius: 6px;
+        font-size: 12px;
+        margin-top: 4px;
+      }
+
+      /* Code block */
+      pre {
+        background: var(--bg);
+        padding: 14px 18px;
+        border-radius: 8px;
+        font-family: "SF Mono", "Fira Code", monospace;
+        font-size: 12px;
+        overflow-x: auto;
+        color: var(--text-dim);
+        line-height: 1.6;
+        border: 1px solid var(--border);
+      }
+      .json-key {
+        color: var(--accent);
+      }
+      .json-string {
+        color: var(--green);
+      }
+      .json-number {
+        color: var(--yellow);
+      }
+
+      /* Replay panel */
+      .replay-result {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 12px;
+        border-radius: 6px;
+        margin-bottom: 6px;
+      }
+      .replay-result.match {
+        background: rgba(74, 222, 128, 0.08);
+        border: 1px solid rgba(74, 222, 128, 0.2);
+      }
+      .replay-result.mismatch {
+        background: rgba(248, 113, 113, 0.08);
+        border: 1px solid rgba(248, 113, 113, 0.2);
+      }
+      .replay-result .icon {
+        font-size: 18px;
+      }
+      .replay-result .details {
+        flex: 1;
+      }
+
+      /* Buttons */
+      .btn {
+        padding: 7px 16px;
+        border-radius: 6px;
+        border: 1px solid var(--border);
+        background: var(--surface2);
+        color: var(--text);
+        font-size: 13px;
+        cursor: pointer;
+        transition: all 0.15s;
+      }
+      .btn:hover {
+        background: var(--accent-dim);
+        border-color: var(--accent);
+      }
+      .btn-primary {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #fff;
+        font-weight: 600;
+      }
+      .btn-primary:hover {
+        opacity: 0.9;
+      }
+      .btn-sm {
+        padding: 4px 10px;
+        font-size: 12px;
+      }
+
+      /* Empty state */
+      .empty-state {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        height: 60vh;
+        color: var(--text-dim);
+      }
+      .empty-state .icon {
+        font-size: 48px;
+        margin-bottom: 16px;
+        opacity: 0.5;
+      }
+      .empty-state h2 {
+        font-size: 18px;
+        margin-bottom: 6px;
+        color: var(--text);
+      }
+
+      /* Tabs */
+      .tabs {
+        display: flex;
+        gap: 0;
+        border-bottom: 1px solid var(--border);
+        margin-bottom: 16px;
+      }
+      .tab {
+        padding: 10px 18px;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--text-dim);
+        cursor: pointer;
+        border-bottom: 2px solid transparent;
+      }
+      .tab:hover {
+        color: var(--text);
+      }
+      .tab.active {
+        color: var(--accent);
+        border-bottom-color: var(--accent);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <!-- Sidebar: Recording List -->
+      <div class="sidebar">
+        <div class="sidebar-header">
+          <h1>⏪ Stateful Wrapper</h1>
+          <p>Time-travel API debugger</p>
+        </div>
+        <div class="sidebar-controls">
+          <input
+            type="text"
+            id="search"
+            placeholder="Search recordings..."
+            oninput="loadRecordings()"
+          />
+          <select id="filter-status" onchange="loadRecordings()">
+            <option value="">All statuses</option>
+            <option value="recording">Recording</option>
+            <option value="completed">Completed</option>
+            <option value="error">Errors only</option>
+          </select>
+        </div>
+        <div class="recording-list" id="recording-list"></div>
+      </div>
+
+      <!-- Main Content -->
+      <div class="main" id="main-content">
+        <div class="empty-state" id="empty-state">
+          <div class="icon">📼</div>
+          <h2>No recording selected</h2>
+          <p>Pick a recording from the sidebar to inspect it</p>
+        </div>
+        <div id="recording-detail" style="display: none"></div>
+      </div>
+    </div>
+
+    <script>
+      const API = window.location.origin + "/api/v1";
+      let currentRecording = null;
+      let currentTab = "timeline";
+
+      async function api(path, opts = {}) {
+        const res = await fetch(API + path, opts);
+        return res.json();
+      }
+
+      // ── Recording List ──
+      async function loadRecordings() {
+        const search = document.getElementById("search").value;
+        const status = document.getElementById("filter-status").value;
+        let url = `/recordings?limit=100`;
+        if (status) url += `&status=${status}`;
+        if (search) url += `&tags=${search}`;
+
+        const data = await api(url);
+        const list = document.getElementById("recording-list");
+        list.innerHTML = data.recordings
+          .map(
+            (r) => `
+        <div class="recording-item ${currentRecording?.id === r.id ? "active" : ""}"
+             onclick="selectRecording('${r.id}')">
+            <div class="name">${r.app_name} <span style="color:var(--text-dim);font-weight:400">#${r.id.slice(0, 8)}</span></div>
+            <div class="meta">
+                <span>${r.interaction_count} requests</span>
+                <span>${new Date(r.created_at).toLocaleString()}</span>
+                ${r.has_errors ? '<span class="badge badge-error">errors</span>' : '<span class="badge badge-ok">clean</span>'}
+                ${r.status === "recording" ? '<span class="badge badge-recording">live</span>' : ""}
+            </div>
+            <div style="margin-top:4px">${r.tags.map((t) => `<span class="badge badge-ok" style="margin-right:3px">${t}</span>`).join("")}</div>
+        </div>
+    `,
+          )
+          .join("");
+      }
+
+      // ── Select Recording ──
+      async function selectRecording(id) {
+        currentRecording = await api(`/recordings/${id}`);
+        currentTab = "timeline";
+        renderDetail();
+        loadRecordings(); // refresh sidebar highlight
+      }
+
+      function renderDetail() {
+        if (!currentRecording) return;
+        document.getElementById("empty-state").style.display = "none";
+        const el = document.getElementById("recording-detail");
+        el.style.display = "block";
+
+        const r = currentRecording;
+        const errors = r.interactions.filter(
+          (i) => i.error || (i.response && i.response.status_code >= 500),
+        );
+        const totalIO = r.interactions.reduce(
+          (sum, i) => sum + i.io_interactions.length,
+          0,
+        );
+
+        el.innerHTML = `
+        <div class="page-title">${r.app_name}</div>
+        <div class="page-subtitle">
+            Recording <code style="color:var(--accent)">${r.id}</code> ·
+            ${new Date(r.created_at).toLocaleString()} ·
+            ${r.status} ·
+            ${r.tags.map((t) => `<span class="badge badge-ok">${t}</span>`).join(" ")}
+        </div>
+
+        <div class="stats">
+            <div class="stat"><div class="label">Requests</div><div class="value">${r.interactions.length}</div></div>
+            <div class="stat"><div class="label">IO Ops</div><div class="value">${totalIO}</div></div>
+            <div class="stat"><div class="label">Errors</div><div class="value" style="color:${errors.length ? "var(--red)" : "var(--green)"}">${errors.length}</div></div>
+            <div class="stat"><div class="label">DB Snapshot</div><div class="value" style="font-size:16px">${Object.keys(r.db_snapshot).length} tables</div></div>
+        </div>
+
+        <div class="tabs">
+            <div class="tab ${currentTab === "timeline" ? "active" : ""}" onclick="switchTab('timeline')">Timeline</div>
+            <div class="tab ${currentTab === "errors" ? "active" : ""}" onclick="switchTab('errors')">Errors ${errors.length ? `(${errors.length})` : ""}</div>
+            <div class="tab ${currentTab === "state" ? "active" : ""}" onclick="switchTab('state')">State Snapshot</div>
+            <div class="tab ${currentTab === "replay" ? "active" : ""}" onclick="switchTab('replay')">Replay</div>
+        </div>
+
+        <div id="tab-content"></div>
+    `;
+
+        renderTab();
+      }
+
+      function switchTab(tab) {
+        currentTab = tab;
+        document
+          .querySelectorAll(".tab")
+          .forEach((t) =>
+            t.classList.toggle(
+              "active",
+              t.textContent.toLowerCase().startsWith(tab),
+            ),
+          );
+        renderTab();
+      }
+
+      function renderTab() {
+        const el = document.getElementById("tab-content");
+        switch (currentTab) {
+          case "timeline":
+            renderTimeline(el);
+            break;
+          case "errors":
+            renderErrors(el);
+            break;
+          case "state":
+            renderState(el);
+            break;
+          case "replay":
+            renderReplay(el);
+            break;
+        }
+      }
+
+      // ── Timeline Tab ──
+      function renderTimeline(el) {
+        const r = currentRecording;
+        if (!r.interactions.length) {
+          el.innerHTML =
+            '<div class="card"><div class="card-body empty">No interactions recorded yet</div></div>';
+          return;
+        }
+
+        el.innerHTML = `
+        <div class="card">
+            <div class="card-header">
+                <h3>Interaction Timeline</h3>
+                <span style="color:var(--text-dim);font-size:12px">${r.interactions.length} interactions</span>
+            </div>
+            <div class="card-body">
+                <div class="timeline">
+                    ${r.interactions
+                      .map((i, idx) => {
+                        const isErr =
+                          i.error ||
+                          (i.response && i.response.status_code >= 500);
+                        const statusClass = !i.response
+                          ? "status-warn"
+                          : i.response.status_code >= 400
+                            ? "status-err"
+                            : "status-ok";
+                        const ioTypes = new Set(
+                          i.io_interactions.map((io) => io.io_type),
+                        );
+                        return `
+                        <div class="timeline-item ${isErr ? "error" : ""}">
+                            <div class="t-header">
+                                <span class="method method-${i.request.method}">${i.request.method}</span>
+                                <code>${i.request.path}</code>
+                                ${i.response ? `<span class="status ${statusClass}">${i.response.status_code}</span>` : '<span class="status status-err">ERR</span>'}
+                                ${i.duration_ms ? `<span class="t-time">${i.duration_ms}ms</span>` : ""}
+                                ${ioTypes.has("database") ? '<span class="io-badge io-db">DB</span>' : ""}
+                                ${ioTypes.has("http_outbound") ? '<span class="io-badge io-http">HTTP</span>' : ""}
+                                ${ioTypes.has("file_read") || ioTypes.has("file_write") ? '<span class="io-badge io-file">FILE</span>' : ""}
+                            </div>
+                            ${
+                              i.io_interactions.length
+                                ? `
+                                <div class="t-io">
+                                    ${i.io_interactions
+                                      .map(
+                                        (io) => `
+                                        <div style="margin-bottom:4px">
+                                            <span class="io-badge io-${io.io_type === "database" ? "db" : io.io_type === "http_outbound" ? "http" : "file"}">${io.operation}</span>
+                                            <code style="font-size:11px">${io.target.length > 60 ? io.target.slice(0, 60) + "..." : io.target}</code>
+                                            <span class="t-time">${io.duration_ms ? io.duration_ms.toFixed(1) + "ms" : ""}</span>
+                                        </div>
+                                    `,
+                                      )
+                                      .join("")}
+                                </div>
+                            `
+                                : ""
+                            }
+                            ${isErr ? `<div style="margin-top:4px;color:var(--red);font-size:12px">⚠ ${i.error || "Server error"}</div>` : ""}
+                        </div>`;
+                      })
+                      .join("")}
+                </div>
+            </div>
+        </div>
+
+        ${
+          r.interactions.some(
+            (i) => i.request.body || (i.response && i.response.body),
+          )
+            ? `
+        <div class="card">
+            <div class="card-header"><h3>Request / Response Details</h3></div>
+            <div class="card-body" style="padding:0">
+                <table>
+                    <tr><th>#</th><th>Request</th><th>Body</th><th>Response</th><th>IO</th></tr>
+                    ${r.interactions
+                      .map(
+                        (i, idx) => `
+                        <tr style="${i.error || (i.response && i.response.status_code >= 500) ? "background:rgba(248,113,113,0.05)" : ""}">
+                            <td>${idx + 1}</td>
+                            <td><span class="method method-${i.request.method}">${i.request.method}</span> <code>${i.request.path}</code></td>
+                            <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--text-dim)">${i.request.body ? JSON.stringify(i.request.body).slice(0, 80) : "—"}</td>
+                            <td><span class="status ${!i.response ? "status-warn" : i.response.status_code >= 400 ? "status-err" : "status-ok"}">${i.response ? i.response.status_code : "—"}</span></td>
+                            <td style="font-size:12px;color:var(--text-dim)">${i.io_interactions.length} ops</td>
+                        </tr>
+                    `,
+                      )
+                      .join("")}
+                </table>
+            </div>
+        </div>
+        `
+            : ""
+        }
+    `;
+      }
+
+      // ── Errors Tab ──
+      function renderErrors(el) {
+        const errors = currentRecording.interactions.filter(
+          (i) => i.error || (i.response && i.response.status_code >= 500),
+        );
+        if (!errors.length) {
+          el.innerHTML =
+            '<div class="card"><div class="card-body empty">✅ No errors in this recording</div></div>';
+          return;
+        }
+
+        el.innerHTML = errors
+          .map(
+            (i) => `
+        <div class="card">
+            <div class="card-header">
+                <h3><span class="method method-${i.request.method}">${i.request.method}</span> ${i.request.path} → <span class="status status-err">${i.response?.status_code || "ERR"}</span></h3>
+            </div>
+            <div class="card-body">
+                <div style="margin-bottom:12px">
+                    <strong style="color:var(--red)">Error:</strong>
+                    <pre>${i.error || "Server error"}</pre>
+                </div>
+                ${
+                  i.request.body
+                    ? `
+                    <div style="margin-bottom:12px">
+                        <strong>Request body:</strong>
+                        <pre>${syntaxHighlight(i.request.body)}</pre>
+                    </div>
+                `
+                    : ""
+                }
+                ${
+                  i.io_interactions.length
+                    ? `
+                    <div>
+                        <strong>IO trace (${i.io_interactions.length} operations):</strong>
+                        ${i.io_interactions
+                          .map(
+                            (io) => `
+                            <div style="margin:6px 0;padding:8px 12px;background:var(--bg);border-radius:6px;font-size:12px">
+                                <span class="io-badge io-${io.io_type === "database" ? "db" : io.io_type === "http_outbound" ? "http" : "file"}">${io.io_type}</span>
+                                <strong>${io.operation}</strong> → <code>${io.target}</code>
+                                ${io.duration_ms ? `<span class="t-time">${io.duration_ms.toFixed(1)}ms</span>` : ""}
+                                ${io.metadata?.error ? `<div style="color:var(--red);margin-top:4px">⚠ ${io.metadata.error}</div>` : ""}
+                                ${io.input_data ? `<div style="margin-top:4px;color:var(--text-dim)">Input: <code>${truncate(JSON.stringify(io.input_data), 200)}</code></div>` : ""}
+                            </div>
+                        `,
+                          )
+                          .join("")}
+                    </div>
+                `
+                    : ""
+                }
+            </div>
+        </div>
+    `,
+          )
+          .join("");
+      }
+
+      // ── State Tab ──
+      function renderState(el) {
+        const r = currentRecording;
+        const hasDb = Object.keys(r.db_snapshot).length > 0;
+        const hasEnv = Object.keys(r.environment).length > 0;
+
+        el.innerHTML = `
+        ${
+          hasDb
+            ? `
+        <div class="card">
+            <div class="card-header"><h3>Database Snapshot</h3></div>
+            <div class="card-body" style="padding:0">
+                ${Object.entries(r.db_snapshot)
+                  .map(
+                    ([table, rows]) => `
+                    <div style="border-bottom:1px solid var(--border)">
+                        <div style="padding:10px 18px;font-weight:600;font-size:13px;display:flex;justify-content:space-between">
+                            <span>📊 ${table}</span><span style="color:var(--text-dim)">${rows.length} rows</span>
+                        </div>
+                        ${
+                          rows.length
+                            ? `
+                        <div style="overflow-x:auto">
+                            <table>
+                                <tr>${Object.keys(rows[0])
+                                  .map((k) => `<th>${k}</th>`)
+                                  .join("")}</tr>
+                                ${rows
+                                  .map(
+                                    (row) =>
+                                      `<tr>${Object.values(row)
+                                        .map(
+                                          (v) =>
+                                            `<td style="font-size:12px">${v === null ? '<span style="color:var(--text-dim)">NULL</span>' : v}</td>`,
+                                        )
+                                        .join("")}</tr>`,
+                                  )
+                                  .join("")}
+                            </table>
+                        </div>
+                        `
+                            : '<div style="padding:8px 18px;color:var(--text-dim);font-size:12px">Empty table</div>'
+                        }
+                    </div>
+                `,
+                  )
+                  .join("")}
+            </div>
+        </div>
+        `
+            : '<div class="card"><div class="card-body empty">No database snapshot. Call POST /_stateful/snapshot-db to capture.</div></div>'
+        }
+
+        ${
+          hasEnv
+            ? `
+        <div class="card">
+            <div class="card-header"><h3>Environment Variables</h3></div>
+            <div class="card-body" style="padding:0">
+                <table>
+                    <tr><th>Variable</th><th>Value</th></tr>
+                    ${Object.entries(r.environment)
+                      .map(
+                        ([k, v]) =>
+                          `<tr><td><code>${k}</code></td><td style="font-size:12px">${v}</td></tr>`,
+                      )
+                      .join("")}
+                </table>
+            </div>
+        </div>
+        `
+            : ""
+        }
+    `;
+      }
+
+      // ── Replay Tab ──
+      function renderReplay(el) {
+        el.innerHTML = `
+        <div class="card">
+            <div class="card-header"><h3>Replay Against Running App</h3></div>
+            <div class="card-body">
+                <p style="font-size:13px;color:var(--text-dim);margin-bottom:16px">
+                    Point the captured recording at a running app. The replay sends the same HTTP requests
+                    to your app and compares the responses. Spin up your fixed app anywhere (Docker, localhost, staging)
+                    and just give us the URL.
+                </p>
+                <div style="margin-bottom:16px">
+                    <label style="font-size:12px;color:var(--text-dim);display:block;margin-bottom:4px">Target URL</label>
+                    <div style="display:flex;gap:8px">
+                        <input type="text" id="replay-url" placeholder="http://localhost:8000" value="http://localhost:8000"
+                            style="flex:1;padding:8px 10px;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:13px">
+                        <button class="btn btn-primary" onclick="runReplay()">▶ Replay</button>
+                    </div>
+                    <p style="font-size:11px;color:var(--text-dim);margin-top:4px">The app at this URL will receive the same requests from the recording</p>
+                </div>
+                <details style="margin-bottom:16px">
+                    <summary style="font-size:12px;color:var(--text-dim);cursor:pointer">Advanced: in-process app import</summary>
+                    <div style="margin-top:8px;display:flex;gap:8px">
+                        <input type="text" id="replay-app" placeholder="myapp:app" value=""
+                            style="flex:1;padding:8px 10px;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:13px">
+                        <button class="btn" onclick="runReplayApp()">Import & Replay</button>
+                    </div>
+                    <p style="font-size:11px;color:var(--text-dim);margin-top:4px">Imports the app in-process with IO mocking from the recording</p>
+                </details>
+                <div style="margin-bottom:12px">
+                    <label style="font-size:12px;color:var(--text-dim);display:block;margin-bottom:4px">Modifications (one per line)</label>
+                    <textarea id="replay-mods" rows="2" placeholder="Fixed null check in /todos/:id/priority"
+                        style="width:100%;padding:8px 10px;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:13px;resize:vertical"></textarea>
+                </div>
+            </div>
+        </div>
+        <div id="replay-results"></div>
+    `;
+      }
+
+      async function runReplay() {
+        const targetUrl = document.getElementById("replay-url").value;
+        if (!targetUrl) return alert("Enter a target URL");
+        const mods = document
+          .getElementById("replay-mods")
+          .value.split("\n")
+          .filter((l) => l.trim());
+        await _doReplay({ target_url: targetUrl, modifications: mods });
+      }
+
+      async function runReplayApp() {
+        const appFactory = document.getElementById("replay-app").value;
+        if (!appFactory) return alert("Enter an app import path");
+        const mods = document
+          .getElementById("replay-mods")
+          .value.split("\n")
+          .filter((l) => l.trim());
+        await _doReplay({ app_factory: appFactory, modifications: mods });
+      }
+
+      async function _doReplay(body) {
+        const resultsEl = document.getElementById("replay-results");
+        resultsEl.innerHTML =
+          '<div class="card"><div class="card-body" style="text-align:center;color:var(--text-dim)">⏳ Sending requests...</div></div>';
+
+        try {
+          const session = await api("/replays", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              recording_id: currentRecording.id,
+              ...body,
+            }),
+          });
+
+          if (session.detail) {
+            resultsEl.innerHTML = `<div class="card"><div class="card-body" style="color:var(--red)">Error: ${session.detail}</div></div>`;
+            return;
+          }
+
+          resultsEl.innerHTML = `
+            <div class="card">
+                <div class="card-header">
+                    <h3>Replay Results</h3>
+                    <span style="font-size:12px;color:var(--text-dim)">Session ${session.id?.slice(0, 8) || ""}</span>
+                </div>
+                <div class="card-body">
+                    <div class="stats" style="margin-bottom:16px">
+                        <div class="stat"><div class="label">Total</div><div class="value">${session.total_interactions}</div></div>
+                        <div class="stat"><div class="label">Matched</div><div class="value" style="color:var(--green)">${session.matched}</div></div>
+                        <div class="stat"><div class="label">Mismatched</div><div class="value" style="color:var(--red)">${session.mismatched}</div></div>
+                        <div class="stat"><div class="label">Errors</div><div class="value" style="color:var(--yellow)">${session.errors}</div></div>
+                    </div>
+                    ${(session.results || [])
+                      .map((r) => {
+                        const fixed =
+                          r.original_status >= 500 && r.replay_status < 500;
+                        return `
+                        <div class="replay-result ${r.match ? "match" : "mismatch"}">
+                            <div class="icon">${r.match ? "✅" : "❌"}</div>
+                            <div class="details">
+                                <div style="font-size:13px">
+                                    <span class="status status-err">${r.original_status}</span> →
+                                    <span class="status status-${r.replay_status < 400 ? "ok" : r.replay_status < 500 ? "warn" : "err"}">${r.replay_status || "ERR"}</span>
+                                    ${fixed ? '<span style="color:var(--green);font-size:11px;margin-left:6px">🐛→✅ bug fixed!</span>' : ""}
+                                </div>
+                                ${r.error ? `<div style="font-size:11px;color:var(--red);margin-top:2px">${r.error}</div>` : ""}
+                            </div>
+                        </div>`;
+                      })
+                      .join("")}
+                </div>
+            </div>
+        `;
+        } catch (exc) {
+          resultsEl.innerHTML = `<div class="card"><div class="card-body" style="color:var(--red)">Replay failed: ${exc.message || exc}</div></div>`;
+        }
+      }
+
+      // ── Helpers ──
+      function syntaxHighlight(obj) {
+        if (!obj) return "";
+        const json =
+          typeof obj === "string" ? obj : JSON.stringify(obj, null, 2);
+        return json
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"([^"]+)":/g, '<span class="json-key">"$1"</span>:')
+          .replace(/: "([^"]+)"/g, ': <span class="json-string">"$1"</span>')
+          .replace(/: (\d+)/g, ': <span class="json-number">$1</span>');
+      }
+
+      function truncate(s, n) {
+        return s.length > n ? s.slice(0, n) + "..." : s;
+      }
+
+      // ── Init ──
+      loadRecordings();
+    </script>
+  </body>
+</html>
